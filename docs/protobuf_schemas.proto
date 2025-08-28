@@ -1,0 +1,197 @@
+// Protobuf schemas for gRPC Error Bridge Demonstration
+// This file contains the complete protobuf definitions for error serialization
+// and service interfaces
+
+syntax = "proto3";
+
+package grpc_error_bridge;
+
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/bastion/grpc-error-bridge/proto";
+
+// ============================================================================
+// ERROR SERIALIZATION SCHEMA
+// ============================================================================
+
+// ErrorDetail represents a serialized Go error with full fidelity
+// This structure preserves enough information to reconstruct the original error
+message ErrorDetail {
+  // Error type identifier (e.g., "ValidationError", "NotFoundError")
+  string type = 1;
+  
+  // Human-readable error message
+  string message = 2;
+  
+  // Numeric error code for programmatic handling
+  int32 code = 3;
+  
+  // Additional error context and metadata
+  map<string, string> metadata = 4;
+  
+  // Optional stack trace for debugging
+  string stack_trace = 5;
+  
+  // Timestamp when error occurred
+  google.protobuf.Timestamp occurred_at = 6;
+  
+  // Nested error for error chaining/wrapping
+  ErrorDetail wrapped_error = 7;
+  
+  // Service identifier where error originated
+  string source_service = 8;
+}
+
+// ErrorResponse wraps the error detail in a standard response
+message ErrorResponse {
+  ErrorDetail error = 1;
+  string request_id = 2;
+  string correlation_id = 3;
+}
+
+// ============================================================================
+// SERVICE B DEFINITIONS (External Server)
+// ============================================================================
+
+service ServiceB {
+  // Main business logic endpoint that may call Service C
+  rpc ProcessRequest(ProcessRequestB) returns (ProcessResponseB);
+  
+  // Health check endpoint that can return various error types
+  rpc HealthCheck(HealthCheckRequestB) returns (HealthCheckResponseB);
+}
+
+// ProcessRequest messages for Service B
+message ProcessRequestB {
+  string request_id = 1;
+  string data = 2;
+  bool should_call_service_c = 3;
+  
+  // Options that might trigger specific errors
+  bool trigger_validation_error = 4;
+  bool trigger_timeout_error = 5;
+  string resource_id = 6; // For NotFound scenarios
+}
+
+message ProcessResponseB {
+  oneof result {
+    ProcessSuccessB success = 1;
+    ErrorResponse error = 2;
+  }
+}
+
+message ProcessSuccessB {
+  string result_data = 1;
+  string processed_by = 2;
+  google.protobuf.Timestamp processed_at = 3;
+}
+
+// HealthCheck messages for Service B
+message HealthCheckRequestB {
+  string service_name = 1;
+  bool simulate_error = 2;
+  string error_type = 3; // Which type of error to simulate
+}
+
+message HealthCheckResponseB {
+  oneof result {
+    HealthStatusB status = 1;
+    ErrorResponse error = 2;
+  }
+}
+
+message HealthStatusB {
+  string status = 1; // "healthy", "degraded", "unhealthy"
+  map<string, string> details = 2;
+  google.protobuf.Timestamp checked_at = 3;
+}
+
+// ============================================================================
+// SERVICE C DEFINITIONS (Internal Server)
+// ============================================================================
+
+service ServiceC {
+  // Internal processing that generates various error types
+  rpc InternalProcess(InternalProcessRequest) returns (InternalProcessResponse);
+  
+  // Data operation that can fail with specific errors
+  rpc DataOperation(DataOperationRequest) returns (DataOperationResponse);
+}
+
+// InternalProcess messages for Service C
+message InternalProcessRequest {
+  string request_id = 1;
+  string operation_type = 2;
+  string data_payload = 3;
+  
+  // Error simulation options
+  bool trigger_internal_error = 4;
+  bool trigger_validation_error = 5;
+  string invalid_field = 6; // For validation error details
+}
+
+message InternalProcessResponse {
+  oneof result {
+    InternalProcessSuccess success = 1;
+    ErrorResponse error = 2;
+  }
+}
+
+message InternalProcessSuccess {
+  string processed_data = 1;
+  string operation_id = 2;
+  google.protobuf.Timestamp completed_at = 3;
+}
+
+// DataOperation messages for Service C
+message DataOperationRequest {
+  string request_id = 1;
+  string resource_id = 2;
+  string operation = 3; // "read", "write", "delete"
+  bytes data = 4;
+  
+  // Error simulation options
+  bool trigger_not_found = 5;
+  bool trigger_unauthorized = 6;
+  bool trigger_timeout = 7;
+}
+
+message DataOperationResponse {
+  oneof result {
+    DataOperationSuccess success = 1;
+    ErrorResponse error = 2;
+  }
+}
+
+message DataOperationSuccess {
+  string resource_id = 1;
+  bytes result_data = 2;
+  string checksum = 3;
+  google.protobuf.Timestamp modified_at = 4;
+}
+
+// ============================================================================
+// COMMON TYPES
+// ============================================================================
+
+// Standard error codes used across all services
+enum ErrorCode {
+  UNKNOWN = 0;
+  VALIDATION_FAILED = 1000;
+  NOT_FOUND = 1001;
+  INTERNAL_ERROR = 1002;
+  TIMEOUT = 1003;
+  UNAUTHORIZED = 1004;
+  FORBIDDEN = 1005;
+  CONFLICT = 1006;
+  TOO_MANY_REQUESTS = 1007;
+  SERVICE_UNAVAILABLE = 1008;
+}
+
+// Error severity levels
+enum ErrorSeverity {
+  INFO = 0;
+  WARNING = 1;
+  ERROR = 2;
+  CRITICAL = 3;
+}
