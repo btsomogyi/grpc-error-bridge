@@ -2,10 +2,16 @@ DO NOT EDIT OR DELETE THIS FILE
 
 The purpose of this repository is to provide a demonstration of passing Golang error objects across a gRPC service boundary completely reconstructing the original error object on the client side.
 
-The repo should container three modules, each of which implements a standalone microservice, which can be run independently of each other.  Each microservice should have two gRPC based endpoints which can return errors. The microservices call each other in the following fashion C (the client) calls gRPC endpoints on B (the external server) and B calls gRPC endpoints on C (the internal server).
+The repo should container four modules, each of which implements a standalone microservice, which can be run independently of each other.  Each microservice should have one or more gRPC based endpoints which can return errors. The microservices call each other in the following fashion:
+ * A is an internal service only call by external service B.  It has one gRPC endpoint that is only called by other internal services.
+ * B is an external service that calls A and exposes two gRPC services, one internal and one external, but both have the same methods.  Both of these endpoints make a nested call to A's internal gRPC endpoint, but the difference is that the external gRPC returns 'sanitized' errors, while the internal endpoint returns full errors (that can be unmarshalled back to the original object).
+ * C (the client) calls gRPC endpoints on B (the external service) and D.
+ * D is another external service that calls the internal gPRC service of B.  It exposes an external gRPC endpoint of its own, which only returns sanitized errors.  It should receive full errors when it makes calls to the internal gRPC endpoint of B.
 
-The gRPC services on services B and C should marshall the golang errors they can return such that the receiving gRPC client can unmarshall the gRPC payload to reconstitute the same error object that was generated on the gRPC server.  The gRPC endpoint definition should provide the methods to unmarshall the error into its original object form on the receiving side.
+Services A and B both export 'error' submodules that define sentinal errors as named constants.  These error submodules are imported by the services that consume the gRPC endpoints such that they can be used to compare against the errors received from the gRPC endpoint.
 
-Services B and C both export 'error' submodules that define sentinal errors as named constants.  These error submodules are imported by the services that consume the gRPC endpoints such that they can be used to compare against the errors received from the gRPC endpoint.
+The gRPC services on services A and B should marshall the golang errors they can return such that the receiving gRPC client can unmarshall the gRPC payload to reconstitute the same error object that was generated on the gRPC server.  The gRPC endpoint definition should provide the methods to unmarshall the error into its original object form on the receiving side.  Additionally, the error libraries should have a 'sanitize' method (using golang generics) which will convert an internal golang error into an external appropriate gRPC error code and status only (no stacktrace or nested error objects).
+
+Use go.mod path replacement to import the proto files from the local repository.  Make the service directories exist under the project root (do not use a 'src' folder).  Ensure that all code compiles without errors, and that there are no linter warnings.
 
 Do not create any documentation other than a single README.md which describes the solution demonstration and how to execute it for demonstration purposes.
